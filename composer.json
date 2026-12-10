@@ -1,0 +1,22 @@
+{
+    "name": "dotbonzaga/requests",
+    "description": "Php Curl wrapper for easy use",
+    "type": "library",
+    "require": {
+        "dotbonzaga/php-utils": "^0.1.0",
+        "ext-curl": "*"
+    },
+    "license": "MIT",
+    "autoload": {
+        "psr-4": {
+            "Dotbonzaga\\Requests\\": "src/"
+        }
+    },
+    "authors": [
+        {
+            "name": "dotbonzaga",
+            "email": "bonzagamichael@gmail.com"
+        }
+    ],
+    "minimum-stability": "stable"
+}

@@ -1,0 +1,57 @@
+{
+    "_readme": [
+        "This file locks the dependencies of your project to a known state",
+        "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
+        "This file is @generated automatically"
+    ],
+    "content-hash": "e45332b927dbccb17d37b433ac819fe3",
+    "packages": [
+        {
+            "name": "dotbonzaga/php-utils",
+            "version": "v0.1.0",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/dotbonzaga/php-utils.git",
+                "reference": "641658d8f139361a2d07db8c2eac0ddd41898ed6"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/dotbonzaga/php-utils/zipball/641658d8f139361a2d07db8c2eac0ddd41898ed6",
+                "reference": "641658d8f139361a2d07db8c2eac0ddd41898ed6",
+                "shasum": ""
+            },
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "Dotbonzaga\\PhpUtils\\": "src/"
+                }
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "MIT"
+            ],
+            "authors": [
+                {
+                    "name": "dotbonzaga",
+                    "email": "bonzagamichael@gmail.com"
+                }
+            ],
+            "description": "A lightweight set of PHP utilities focused on handling repetitive, day-to-day tasks.",
+            "support": {
+                "issues": "https://github.com/dotbonzaga/php-utils/issues",
+                "source": "https://github.com/dotbonzaga/php-utils/tree/v0.1.0"
+            },
+            "time": "2026-12-10T02:12:07+00:00",
+            "published-time": "2026-12-10T02:16:17+00:00"
+        }
+    ],
+    "packages-dev": [],
+    "aliases": [],
+    "minimum-stability": "stable",
+    "stability-flags": {},
+    "prefer-stable": false,
+    "prefer-lowest": false,
+    "platform": {},
+    "platform-dev": {},
+    "plugin-api-version": "2.11.0"
+}
