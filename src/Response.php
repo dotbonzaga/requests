@@ -2,6 +2,8 @@
 
 namespace Dotbonzaga\Requests;
 
+use Dotbonzaga\NetscapeCookie\Cookie;
+use Dotbonzaga\NetscapeCookie\FileHandler;
 use Dotbonzaga\Requests\Exceptions\ResponseException;
 use stdClass;
 
@@ -11,13 +13,20 @@ class Response
     private stdClass $headers;
     private array $info;
 
+    /** @var list<Cookie> */
+    private array $cookies;
+
     private bool $debug = false;
 
-    public function __construct(mixed $body, stdClass $headers, array $curlInfo)
+    /**
+     * @param list<Cookie> $cookies
+     */
+    public function __construct(mixed $body, stdClass $headers, array $curlInfo, array $cookies = [])
     {
         $this->body = $body;
         $this->headers = $headers;
         $this->info = $curlInfo;
+        $this->cookies = \array_values($cookies);
     }
 
     /**
@@ -131,6 +140,46 @@ class Response
     public function headerResponse(string $key): array
     {
         return Utils::findHeader($this->headers->response, $key);
+    }
+
+    /**
+     * Get cookies captured from cURL's cookie engine as Netscape Cookie instances
+     *
+     * @return list<Cookie>
+     */
+    public function cookies(): array
+    {
+        return $this->cookies;
+    }
+
+    /**
+     * Find a captured cookie by name (and optional domain filter)
+     */
+    public function cookie(string $name, ?string $domain = null): ?Cookie
+    {
+        foreach ($this->cookies as $cookie) {
+            if ($cookie->getName() !== $name) {
+                continue;
+            }
+
+            if ($domain !== null && $cookie->getDomain() !== $domain) {
+                continue;
+            }
+
+            return $cookie;
+        }
+
+        return null;
+    }
+
+    /**
+     * Add captured cookies to a Netscape cookie FileHandler and save it to disk
+     */
+    public function saveCookies(FileHandler $handler): FileHandler
+    {
+        return $handler
+            ->addMany($this->cookies)
+            ->save();
     }
 
     /**

@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Dotbonzaga\Requests\Tests;
 
+use Dotbonzaga\NetscapeCookie\Config;
+use Dotbonzaga\NetscapeCookie\Cookie;
+use Dotbonzaga\NetscapeCookie\FileHandler;
 use Dotbonzaga\Requests\Exceptions\ResponseException;
 use Dotbonzaga\Requests\Response;
 use PHPUnit\Framework\TestCase;
@@ -112,5 +115,38 @@ final class ResponseTest extends TestCase
         $response->toJson(false);
 
         $this->assertSame($raw, $response->body());
+    }
+
+    public function testCookiesLookupAndSaveCookies(): void
+    {
+        $c1 = Cookie::create('example.com', false, '/', true, 0, 'sid', 'one', true);
+        $c2 = Cookie::create('other.example.com', false, '/', false, 0, 'sid', 'two');
+
+        $headers = new stdClass();
+        $headers->request = [];
+        $headers->response = [];
+        $response = new Response('ok', $headers, ['http_code' => 200], [$c1, $c2]);
+
+        $this->assertCount(2, $response->cookies());
+        $this->assertSame('one', $response->cookie('sid')?->getValue());
+        $this->assertSame('two', $response->cookie('sid', 'other.example.com')?->getValue());
+        $this->assertNull($response->cookie('missing'));
+        $this->assertNull($response->cookie('sid', 'unknown.test'));
+
+        $dir = sys_get_temp_dir() . '/res_cookie_dir_' . uniqid('', true);
+        $handler = (new FileHandler(new Config($dir, true)))->setFileName('saved.txt');
+
+        try {
+            $saved = $response->saveCookies($handler);
+            $this->assertSame($handler, $saved);
+
+            $reloaded = (new FileHandler(new Config($dir)))->setFileName('saved.txt')->load();
+            $this->assertCount(2, $reloaded);
+            $this->assertSame('one', $reloaded->getCookies()[0]->getValue());
+            $this->assertTrue($reloaded->getCookies()[0]->isHttpOnly());
+        } finally {
+            @unlink($handler->getFileName());
+            @rmdir($dir);
+        }
     }
 }

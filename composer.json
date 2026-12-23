@@ -5,7 +5,8 @@
     "require": {
         "php": ">=8.1",
         "dotbonzaga/php-utils": "^0.1.0",
-        "ext-curl": "*"
+        "ext-curl": "*",
+        "dotbonzaga/netscape-cookie": "^1.0"
     },
     "license": "MIT",
     "autoload": {

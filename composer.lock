@@ -4,8 +4,43 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "3ef19913a1f8cd91b3ce68dd6ca50b52",
+    "content-hash": "41804b6d73a273ad8b0e181d2e5c256a",
     "packages": [
+        {
+            "name": "dotbonzaga/netscape-cookie",
+            "version": "v1.0.0",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/dotbonzaga/netscape-cookie.git",
+                "reference": "b6a09c23f82f57999e6d022dd95bb1a19ce6df0d"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/dotbonzaga/netscape-cookie/zipball/b6a09c23f82f57999e6d022dd95bb1a19ce6df0d",
+                "reference": "b6a09c23f82f57999e6d022dd95bb1a19ce6df0d",
+                "shasum": ""
+            },
+            "require": {
+                "php": ">=8.0"
+            },
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "Dotbonzaga\\NetscapeCookie\\": "src/"
+                }
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "MIT"
+            ],
+            "description": "Netscape HTTP cookie file generator and parser for cURL",
+            "support": {
+                "issues": "https://github.com/dotbonzaga/netscape-cookie/issues",
+                "source": "https://github.com/dotbonzaga/netscape-cookie/tree/v1.0.0"
+            },
+            "time": "2026-12-23T01:11:52+00:00",
+            "published-time": "2026-12-23T01:16:15+00:00"
+        },
         {
             "name": "dotbonzaga/php-utils",
             "version": "v0.1.0",

@@ -89,16 +89,36 @@ $res = $req->setMethod(Methods::GET)->run();
 
 ### Headers and cookies
 
-`addHeaders()` appends headers instead of overwriting previously added ones:
+`addHeaders()` appends headers instead of overwriting previously added ones, and cookie methods integrate directly with [`dotbonzaga/netscape-cookie`](https://github.com/dotbonzaga/netscape-cookie):
 
 ```php
+use Dotbonzaga\NetscapeCookie\Config;
+use Dotbonzaga\NetscapeCookie\Cookie;
+use Dotbonzaga\NetscapeCookie\FileHandler;
+
+$cookieJar = (new FileHandler(new Config(__DIR__ . '/cookies', true)))
+    ->setFileName('session.txt')
+    ->add(Cookie::create('.httpbin.org', true, '/', true, time() + 3600, 'sid', 'abc123', true))
+    ->save();
+
 $res = Request::create('https://httpbin.org/headers')
     ->setMethod(Methods::GET)
     ->addHeaders(['Authorization: Bearer YOUR_TOKEN'])
     ->addHeaders(['Accept: application/json'])
     ->setCookie('session=abc123; theme=dark') // inline Cookie header
-    ->addCookie('/path/to/cookies.txt')       // sets both COOKIEFILE and COOKIEJAR
+    ->addCookie($cookieJar)                   // accepts FileHandler or file path string
     ->run();
+
+// Or inject Netscape Cookie instances directly into memory (no file required)
+$res = Request::GET('https://httpbin.org/cookies')
+    ->addNetscapeCookie(Cookie::create('httpbin.org', false, '/', true, 0, 'token', 'xyz', true))
+    ->addNetscapeCookies($cookieJar)          // accepts FileHandler or iterable<Cookie>
+    ->run();
+
+// Inspect or persist cookies captured by cURL
+$cookies = $res->cookies();                   // list<Cookie>
+$session = $res->cookie('sid');               // ?Cookie (optional domain filter as 2nd arg)
+$res->saveCookies($cookieJar);                // merges into FileHandler and saves to disk
 ```
 
 ### TLS configuration

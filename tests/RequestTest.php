@@ -5,12 +5,16 @@ declare(strict_types=1);
 namespace Dotbonzaga\Requests\Tests;
 
 use CurlHandle;
+use Dotbonzaga\NetscapeCookie\Config;
+use Dotbonzaga\NetscapeCookie\Cookie;
+use Dotbonzaga\NetscapeCookie\FileHandler;
 use Dotbonzaga\PhpUtils\Exceptions\RequestException;
 use Dotbonzaga\Requests\Exceptions\CurlException;
 use Dotbonzaga\Requests\Exceptions\InvalidUrlException;
 use Dotbonzaga\Requests\Methods;
 use Dotbonzaga\Requests\Request;
 use Dotbonzaga\Requests\TlsVersion;
+use LogicException;
 use PHPUnit\Framework\TestCase;
 use ReflectionProperty;
 
@@ -120,6 +124,76 @@ final class RequestTest extends TestCase
         }
     }
 
+    public function testCookieFileMethodsAcceptFileHandler(): void
+    {
+        $dir = sys_get_temp_dir() . '/req_cookie_dir_' . uniqid('', true);
+        $handler = (new FileHandler(new Config($dir, true)))
+            ->setFileName('cookies.txt')
+            ->add(Cookie::create('example.com', false, '/', true, 0, 'sid', 'abc', true))
+            ->save();
+
+        try {
+            $req = Request::create('https://example.com');
+            $this->assertSame($req, $req->addCookieFile($handler));
+            $this->assertSame($req, $req->addCookieJar($handler));
+            $this->assertSame($req, $req->addCookie($handler));
+        } finally {
+            @unlink($handler->getFileName());
+            @rmdir($dir);
+        }
+    }
+
+    public function testCookieFileMethodsThrowWhenFileHandlerHasNoFileName(): void
+    {
+        $handler = new FileHandler(new Config(sys_get_temp_dir()));
+        $req = Request::create('https://example.com');
+
+        $this->expectException(LogicException::class);
+        $req->addCookie($handler);
+    }
+
+    public function testAddNetscapeCookieAndCookiesPopulateCurlCookieList(): void
+    {
+        $cookie1 = Cookie::create('.example.com', true, '/', true, time() + 3600, 'sid', 'xyz', true);
+        $cookie2 = Cookie::create('example.com', false, '/', false, 0, 'empty', '');
+
+        $req = Request::create('https://example.com')
+            ->addNetscapeCookie($cookie1)
+            ->addNetscapeCookies([$cookie2]);
+
+        $rawList = curl_getinfo($req->getCurlInstance(), CURLINFO_COOKIELIST);
+        $this->assertIsArray($rawList);
+        $this->assertCount(2, $rawList);
+
+        $parsed = array_map(static fn (string $line): array => Cookie::fromLine($line)->toArray(), $rawList);
+        $this->assertSame('sid', $parsed[0]['name']);
+        $this->assertSame('xyz', $parsed[0]['value']);
+        $this->assertTrue($parsed[0]['httpOnly']);
+        $this->assertSame('empty', $parsed[1]['name']);
+        $this->assertSame('', $parsed[1]['value']);
+    }
+
+    public function testAddNetscapeCookiesAcceptsFileHandler(): void
+    {
+        $handler = (new FileHandler(new Config(sys_get_temp_dir())))
+            ->add(Cookie::create('example.com', false, '/', false, 0, 'theme', 'dark'));
+
+        $req = Request::create('https://example.com')
+            ->addNetscapeCookies($handler);
+
+        $rawList = curl_getinfo($req->getCurlInstance(), CURLINFO_COOKIELIST);
+        $this->assertCount(1, $rawList);
+        $this->assertSame('theme', Cookie::fromLine($rawList[0])->getName());
+    }
+
+    public function testAddNetscapeCookiesRejectsInvalidItems(): void
+    {
+        $req = Request::create('https://example.com');
+
+        $this->expectException(RequestException::class);
+        $req->addNetscapeCookies(['not-a-cookie']);
+    }
+
     public function testTlsMethodsConfigureCurlOptions(): void
     {
         $tmpDir = sys_get_temp_dir();
@@ -205,9 +279,14 @@ final class RequestTest extends TestCase
         file_put_contents($tmpFile, '{"status":"ok"}');
 
         try {
-            $res = Request::create('file://' . $tmpFile)->run();
+            $cookie = Cookie::create('example.com', false, '/', false, 0, 'token', 'abc123');
+            $res = Request::create('file://' . $tmpFile)
+                ->addNetscapeCookie($cookie)
+                ->run();
             $this->assertSame('{"status":"ok"}', $res->body());
             $this->assertSame(['status' => 'ok'], $res->json(true));
+            $this->assertCount(1, $res->cookies());
+            $this->assertSame('abc123', $res->cookie('token')?->getValue());
         } finally {
             @unlink($tmpFile);
         }

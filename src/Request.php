@@ -3,13 +3,15 @@
 namespace Dotbonzaga\Requests;
 
 use CurlHandle;
+use Dotbonzaga\NetscapeCookie\Cookie;
+use Dotbonzaga\NetscapeCookie\FileHandler;
 use Dotbonzaga\PhpUtils\Exceptions\RequestException;
 use Dotbonzaga\Requests\Exceptions\CurlException;
 use stdClass;
 
 class Request
 {
-    public const VERSION = '1.0';
+    public const VERSION = '1.1';
 
     private stdClass $headerCallback;
 
@@ -208,31 +210,72 @@ class Request
     }
 
     /**
+     * Add a Netscape Cookie instance directly to cURL's in-memory cookie list
+     */
+    public function addNetscapeCookie(Cookie $cookie): Request
+    {
+        return $this->addOpt(CURLOPT_COOKIELIST, $cookie->get());
+    }
+
+    /**
+     * Add multiple Netscape Cookie instances from an iterable or FileHandler
+     *
+     * @param FileHandler|iterable<Cookie> $cookies
+     */
+    public function addNetscapeCookies(FileHandler|iterable $cookies): Request
+    {
+        $items = $cookies instanceof FileHandler ? $cookies->getCookies() : $cookies;
+
+        foreach ($items as $cookie) {
+            if (!$cookie instanceof Cookie) {
+                throw new RequestException(sprintf(
+                    'All items passed to addNetscapeCookies() must be instances of %s.',
+                    Cookie::class
+                ));
+            }
+
+            $this->addNetscapeCookie($cookie);
+        }
+
+        return $this;
+    }
+
+    /**
      * Add cookie file using `addCookieJar` and `addCookieFile`
      */
-    public function addCookie(string $cookie): Request
+    public function addCookie(FileHandler|string $cookie): Request
     {
-        return $this->addCookieFile($cookie)
-            ->addCookieJar($cookie);
+        $path = $this->resolveCookiePath($cookie);
+
+        return $this->addCookieFile($path)
+            ->addCookieJar($path);
     }
 
     /**
      * The name of a file to save all internal cookies
      */
-    public function addCookieJar(string $file): Request
+    public function addCookieJar(FileHandler|string $file): Request
     {
         return $this->addOpt(
             CURLOPT_COOKIEJAR,
-            $file
+            $this->resolveCookiePath($file)
         );
     }
 
     /**
      * The name of the file containing the cookie data.
      */
-    public function addCookieFile(string $cookie): Request
+    public function addCookieFile(FileHandler|string $cookie): Request
     {
-        return $this->addOpt(CURLOPT_COOKIEFILE, $cookie);
+        return $this->addOpt(
+            CURLOPT_COOKIEFILE,
+            $this->resolveCookiePath($cookie)
+        );
+    }
+
+    private function resolveCookiePath(FileHandler|string $file): string
+    {
+        return $file instanceof FileHandler ? $file->getFileName() : $file;
     }
 
     /**
@@ -385,7 +428,17 @@ class Request
             $headers->response = $this->headerCallback->arrayResponseHeaders;
         }
 
-        return new Response($response, $headers, $info);
+        $rawCookies = \curl_getinfo($this->ch, CURLINFO_COOKIELIST);
+        $cookies = [];
+        if (\is_array($rawCookies)) {
+            foreach ($rawCookies as $line) {
+                if (\is_string($line) && $line !== '') {
+                    $cookies[] = Cookie::fromLine($line);
+                }
+            }
+        }
+
+        return new Response($response, $headers, $info, $cookies);
     }
 
     /**
