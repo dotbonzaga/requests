@@ -3,6 +3,7 @@
     "description": "Php Curl wrapper for easy use",
     "type": "library",
     "require": {
+        "php": ">=8.1",
         "dotbonzaga/php-utils": "^0.1.0",
         "ext-curl": "*"
     },
@@ -12,11 +13,26 @@
             "Dotbonzaga\\Requests\\": "src/"
         }
     },
+    "autoload-dev": {
+        "psr-4": {
+            "Dotbonzaga\\Requests\\Tests\\": "tests/"
+        }
+    },
+    "scripts": {
+        "test": "phpunit",
+        "cs:check": "php-cs-fixer fix --dry-run --diff",
+        "cs:fix": "php-cs-fixer fix"
+    },
     "authors": [
         {
             "name": "dotbonzaga",
             "email": "bonzagamichael@gmail.com"
         }
     ],
-    "minimum-stability": "stable"
+    "minimum-stability": "stable",
+    "require-dev": {
+        "phpunit/phpunit": "^13.5",
+        "friendsofphp/php-cs-fixer": "^3.95",
+        "symfony/polyfill-iconv": "^1.43"
+    }
 }
