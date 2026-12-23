@@ -2,11 +2,10 @@
 
 namespace Dotbonzaga\Requests;
 
-use Dotbonzaga\PhpUtils\Exceptions\RequestException;
-use Dotbonzaga\PhpUtils\Network;
-use stdClass;
 use CurlHandle;
-
+use Dotbonzaga\PhpUtils\Exceptions\RequestException;
+use Dotbonzaga\Requests\Exceptions\CurlException;
+use stdClass;
 
 class Request
 {
@@ -21,10 +20,7 @@ class Request
 
     protected string $url;
 
-    /**
-     * Supported http methods
-     */
-    public array $valid_methods = ['GET', 'HEAD', 'POST', 'PUT', 'DELETE', 'PATCH'];
+    protected array $headers = [];
 
     /**
      * Error data (curl error)
@@ -39,6 +35,9 @@ class Request
         CURLOPT_CONNECTTIMEOUT => 30,
         CURLOPT_TIMEOUT => 60,
         CURLINFO_HEADER_OUT => true,
+        CURLOPT_USERAGENT => 'dotbonzaga/requests v' . self::VERSION,
+        CURLOPT_SSL_VERIFYPEER => true,
+        CURLOPT_SSL_VERIFYHOST => 2,
     ];
 
     public function __construct()
@@ -90,35 +89,42 @@ class Request
     /**
      * Create new instance with HTTP method GET
      */
-    public static function GET(string $url): Request
+    public static function GET(string $url, array $options = []): Request
     {
-        return self::create($url)
-            ->addOpts([
-                CURLOPT_HTTPGET => true,
-                CURLOPT_USERAGENT => 'dotbonzaga/requests v' . self::VERSION
-            ]);
+        return (new self())
+            ->init($url, $options)
+            ->addOpt(CURLOPT_HTTPGET, true);
     }
 
-    public static function POST(string $url, mixed $postfields): Request
+    /**
+     * Create new instance with HTTP method POST
+     */
+    public static function POST(string $url, mixed $postfields, array $options = []): Request
     {
-        return self::create($url)
+        return (new self())
+            ->init($url, $options)
             ->addOpts([
                 CURLOPT_POST => true,
-                CURLOPT_USERAGENT => 'dotbonzaga/requests v' . self::VERSION,
-                CURLOPT_POSTFIELDS => $postfields
+                CURLOPT_POSTFIELDS => $postfields,
             ]);
     }
 
     /**
-     * Create methods (GET, HEAD, POST, PUT, DELETE, PATCH)
+     * Create methods defined in the Methods enum
      */
-    public static function __callStatic($method, $arguments): Request
+    public static function __callStatic(string $method, array $arguments): Request
     {
+        $httpMethod = Methods::tryFrom(\strtoupper($method));
+
+        if ($httpMethod === null) {
+            throw new RequestException('Invalid http method: ' . $method);
+        }
+
         $instance = new self();
         $url = \array_shift($arguments);
 
         $instance->init($url, $arguments[0] ?? []);
-        $instance->setMethod($method);
+        $instance->setMethod($httpMethod);
 
         return $instance;
     }
@@ -149,19 +155,62 @@ class Request
     }
 
     /**
-     * Add headers to request
+     * Add headers to request (appends to previously added headers)
      *
      * An array of HTTP header fields to set, in the format `array('Content-type: text/plain', 'Content-length: 100')`
      */
     public function addHeaders(array $headers): Request
     {
-        return $this->addOpt(CURLOPT_HTTPHEADER, $headers);
+        $this->headers = \array_values(\array_merge($this->headers, $headers));
+        return $this->addOpt(CURLOPT_HTTPHEADER, $this->headers);
+    }
+
+    /**
+     * Set raw request body / post fields
+     */
+    public function setBody(mixed $data): Request
+    {
+        return $this->addOpt(CURLOPT_POSTFIELDS, $data);
+    }
+
+    /**
+     * Set a JSON-encoded request body and Content-Type header (if not already set)
+     */
+    public function withJson(array|object $data): Request
+    {
+        try {
+            $payload = \json_encode($data, JSON_THROW_ON_ERROR);
+        } catch (\Throwable $e) {
+            throw new RequestException($e->getMessage(), 0, $e);
+        }
+
+        $hasContentType = false;
+        foreach ($this->headers as $header) {
+            if (\stripos($header, 'content-type:') === 0) {
+                $hasContentType = true;
+                break;
+            }
+        }
+
+        if (!$hasContentType) {
+            $this->addHeaders(['Content-Type: application/json']);
+        }
+
+        return $this->setBody($payload);
+    }
+
+    /**
+     * Set inline Cookie header string (e.g. "foo=bar; baz=qux")
+     */
+    public function setCookie(string $cookie): Request
+    {
+        return $this->addOpt(CURLOPT_COOKIE, $cookie);
     }
 
     /**
      * Add cookie file using `addCookieJar` and `addCookieFile`
      */
-    public function addCookie(string $cookie)
+    public function addCookie(string $cookie): Request
     {
         return $this->addCookieFile($cookie)
             ->addCookieJar($cookie);
@@ -170,7 +219,7 @@ class Request
     /**
      * The name of a file to save all internal cookies
      */
-    public function addCookieJar(string $file)
+    public function addCookieJar(string $file): Request
     {
         return $this->addOpt(
             CURLOPT_COOKIEJAR,
@@ -181,33 +230,144 @@ class Request
     /**
      * The name of the file containing the cookie data.
      */
-    public function addCookieFile(string $cookie)
+    public function addCookieFile(string $cookie): Request
     {
         return $this->addOpt(CURLOPT_COOKIEFILE, $cookie);
     }
 
     /**
-     * Set HTTP Method (GET, HEAD, POST, PUT, DELETE, PATCH)
+     * Set HTTP Method using the Methods enum or a method name string
      */
-    public function setMethod(string $method): Request
+    public function setMethod(Methods|string $method): Request
     {
-        $method = \strtoupper($method);
+        $httpMethod = $method instanceof Methods
+            ? $method
+            : Methods::tryFrom(\strtoupper($method));
 
-        if (\in_array($method, $this->valid_methods)) {
-            $this->addOpt(CURLOPT_CUSTOMREQUEST, $method);
-            return $this;
-        } else {
+        if ($httpMethod === null) {
             throw new RequestException('Invalid http method: ' . $method);
         }
+
+        return $this->addOpt(CURLOPT_CUSTOMREQUEST, $httpMethod->value);
+    }
+
+    /**
+     * Enable or disable TLS certificate and host verification
+     */
+    public function verifyTls(bool $verify = true): Request
+    {
+        return $this->addOpts([
+            CURLOPT_SSL_VERIFYPEER => $verify,
+            CURLOPT_SSL_VERIFYHOST => $verify ? 2 : 0,
+        ]);
+    }
+
+    /**
+     * Set minimum (and optional maximum) TLS version
+     */
+    public function setTlsVersion(TlsVersion $min, ?TlsVersion $max = null): Request
+    {
+        $version = $max !== null
+            ? ($min->value | $max->maxFlag())
+            : $min->value;
+
+        return $this->addOpt(CURLOPT_SSLVERSION, $version);
+    }
+
+    /**
+     * Set custom CA bundle file or directory path for TLS verification
+     */
+    public function setCaBundle(string $path): Request
+    {
+        if (\is_dir($path)) {
+            return $this->addOpt(CURLOPT_CAPATH, $path);
+        }
+
+        if (\is_file($path)) {
+            return $this->addOpt(CURLOPT_CAINFO, $path);
+        }
+
+        throw new RequestException('Invalid CA bundle path: ' . $path);
+    }
+
+    /**
+     * Set client certificate (and optional private key) for mutual TLS (mTLS)
+     */
+    public function setClientCertificate(
+        string $certPath,
+        ?string $keyPath = null,
+        ?string $keyPassword = null,
+        ?string $certType = null
+    ): Request {
+        if (!\is_file($certPath)) {
+            throw new RequestException('Client certificate file not found: ' . $certPath);
+        }
+
+        $opts = [
+            CURLOPT_SSLCERT => $certPath,
+        ];
+
+        if ($keyPath !== null) {
+            if (!\is_file($keyPath)) {
+                throw new RequestException('Client key file not found: ' . $keyPath);
+            }
+            $opts[CURLOPT_SSLKEY] = $keyPath;
+        }
+
+        if ($keyPassword !== null) {
+            $opts[CURLOPT_SSLKEYPASSWD] = $keyPassword;
+        }
+
+        if ($certType !== null) {
+            $opts[CURLOPT_SSLCERTTYPE] = $certType;
+        }
+
+        return $this->addOpts($opts);
+    }
+
+    /**
+     * Set allowed TLS cipher suites (TLS 1.2 and below, and/or TLS 1.3)
+     */
+    public function setTlsCiphers(?string $ciphers = null, ?string $tls13Ciphers = null): Request
+    {
+        $opts = [];
+
+        if ($ciphers !== null) {
+            $opts[CURLOPT_SSL_CIPHER_LIST] = $ciphers;
+        }
+
+        if ($tls13Ciphers !== null) {
+            $opts[CURLOPT_TLS13_CIPHERS] = $tls13Ciphers;
+        }
+
+        if (empty($opts)) {
+            return $this;
+        }
+
+        return $this->addOpts($opts);
     }
 
     public function run(?string $endpoint = null): Response
     {
-        if ($endpoint) {
-            if (!Network::IsValidUrl($this->url . $endpoint))
-                $endpoint = urlencode($endpoint);
+        $this->headerCallback->rawResponseHeaders = '';
+        $this->headerCallback->arrayResponseHeaders = [];
 
-            $this->addOpt(CURLOPT_URL, $this->url . $endpoint);
+        if ($endpoint !== null && $endpoint !== '') {
+            $baseUrl = \rtrim($this->url, '/');
+            $targetUrl = \str_starts_with($endpoint, '?')
+                ? $baseUrl . $endpoint
+                : $baseUrl . '/' . \ltrim($endpoint, '/');
+
+            if (\filter_var($targetUrl, FILTER_VALIDATE_URL) === false) {
+                $parts = \explode('?', $endpoint, 2);
+                $encodedPath = \implode('/', \array_map('rawurlencode', \explode('/', \ltrim($parts[0], '/'))));
+                $targetUrl = $baseUrl . ($encodedPath !== '' ? '/' . $encodedPath : '');
+                if (isset($parts[1])) {
+                    $targetUrl .= '?' . \str_replace(' ', '%20', $parts[1]);
+                }
+            }
+
+            $this->addOpt(CURLOPT_URL, $targetUrl);
         }
 
         $response = \curl_exec($this->ch);
@@ -219,14 +379,11 @@ class Request
             $this->error->errno = \curl_errno($this->ch);
             $this->error->message = \curl_error($this->ch);
             $this->error->msg = 'Curl error (' . $this->error->errno . '): ' . $this->error->message;
-            throw new RequestException($this->error->msg, $this->error->errno);
+            throw CurlException::curlError($this->error->message, $this->error->errno);
         } else {
-            $headers->request = Utils::parseHeadersHandle($info['request_header']);
+            $headers->request = Utils::parseHeadersHandle($info['request_header'] ?? '');
             $headers->response = $this->headerCallback->arrayResponseHeaders;
         }
-
-        // Close handle
-        \curl_close($this->ch);
 
         return new Response($response, $headers, $info);
     }

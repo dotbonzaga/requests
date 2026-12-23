@@ -13,9 +13,7 @@ class Response
 
     private bool $debug = false;
 
-
-
-    public function __construct($body, stdClass $headers, array $curlInfo)
+    public function __construct(mixed $body, stdClass $headers, array $curlInfo)
     {
         $this->body = $body;
         $this->headers = $headers;
@@ -31,7 +29,7 @@ class Response
         return $this;
     }
 
-    public function debugInfo()
+    public function debugInfo(): string
     {
         $headers_request = $this->headers->request;
         $header_request = '';
@@ -52,6 +50,8 @@ class Response
             $curl_info .= $key . ': ' . var_export($value, true) . PHP_EOL;
         }
 
+        $body = $this->bodyToString();
+
         $context = <<<EOF
         # Headers-request
         {$header_request}
@@ -60,7 +60,7 @@ class Response
         # Curl information
         {$curl_info}
         # Body
-        {$this->body}
+        {$body}
         EOF;
         return $context;
     }
@@ -69,43 +69,68 @@ class Response
      * Convert response body to json
      * @throws ResponseException
      */
-    public function toJson(bool $convert = false, bool $asociative = false): Response
+    public function toJson(bool $convert = true, bool $associative = false): Response
     {
-        if (!$convert) {
+        if (!$convert || !\is_string($this->body)) {
             return $this;
         }
 
         try {
-            $this->body = \json_decode($this->body(), $asociative, flags: JSON_THROW_ON_ERROR);
+            $this->body = \json_decode($this->body, $associative, flags: JSON_THROW_ON_ERROR);
         } catch (\Throwable $e) {
-            throw new ResponseException($e->getMessage());
+            throw new ResponseException($e->getMessage(), 0, $e);
         }
 
         return $this;
+    }
+
+    /**
+     * Decode response body as JSON without mutating the stored body
+     * @throws ResponseException
+     */
+    public function json(bool $associative = true): array|stdClass
+    {
+        if (\is_array($this->body) || $this->body instanceof stdClass) {
+            return $associative && $this->body instanceof stdClass
+                ? \json_decode(\json_encode($this->body), true)
+                : $this->body;
+        }
+
+        try {
+            $decoded = \json_decode($this->body, $associative, flags: JSON_THROW_ON_ERROR);
+        } catch (\Throwable $e) {
+            throw new ResponseException($e->getMessage(), 0, $e);
+        }
+
+        if (!\is_array($decoded) && !$decoded instanceof stdClass) {
+            throw new ResponseException('JSON response body is not an object or array');
+        }
+
+        return $decoded;
     }
 
     public function allHeaders(): array
     {
         return [
             'request' => $this->headers->request,
-            'response' => $this->headers->response
+            'response' => $this->headers->response,
         ];
     }
 
     /**
-     * Get a sent header
+     * Get a sent header (case-insensitive)
      */
     public function headerRequest(string $key): array
     {
-        return $this->headers->request[$key] ?? [];
+        return Utils::findHeader($this->headers->request, $key);
     }
 
     /**
-     * Get a received header
+     * Get a received header (case-insensitive)
      */
     public function headerResponse(string $key): array
     {
-        return $this->headers->response[$key] ?? [];
+        return Utils::findHeader($this->headers->response, $key);
     }
 
     /**
@@ -130,7 +155,15 @@ class Response
      */
     public function getInfo(string|bool $key = false): mixed
     {
-        return $this->info[$key] ?? ($key ? $this->info : null);
+        if ($key === true) {
+            return $this->info;
+        }
+
+        if ($key === false) {
+            return null;
+        }
+
+        return $this->info[$key] ?? null;
     }
 
     /**
@@ -140,10 +173,9 @@ class Response
     {
         $body = $this->body();
 
-        return match ($body) {
-            \is_array($body) => \json_encode($body),
-            $body instanceof stdClass => \json_encode($body),
-            default => $body
+        return match (true) {
+            \is_array($body), $body instanceof stdClass => (string) \json_encode($body),
+            default => (string) $body
         };
     }
 

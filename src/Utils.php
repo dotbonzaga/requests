@@ -2,8 +2,8 @@
 
 namespace Dotbonzaga\Requests;
 
-use Dotbonzaga\Requests\Exceptions\InvalidUrlException;
 use Dotbonzaga\PhpUtils\Network;
+use Dotbonzaga\Requests\Exceptions\InvalidUrlException;
 
 class Utils
 {
@@ -26,7 +26,7 @@ class Utils
 
             if (!empty($x_header)) {
                 if (\strpos($x_header, ':') !== false) {
-                    $headers = \explode(': ', $x_header, 2);
+                    $headers = \explode(':', $x_header, 2);
                     $key = \trim($headers[0] ?? 'http');
                     $header_callback->arrayResponseHeaders[$key][] = \trim($headers[1] ?? '');
                 } else {
@@ -54,7 +54,9 @@ class Utils
                 $headers[$key][] = $value;
             }
         }
-        $headers['schema'][] = \trim($src[0]) ?? '';
+        if (!empty($src)) {
+            $headers['scheme'][] = \trim($src[0]);
+        }
         return $headers;
     }
 
@@ -69,5 +71,24 @@ class Utils
         unset($headers['request_header']);
 
         return $headers;
+    }
+
+    /**
+     * Find a header value array using a case-insensitive key lookup
+     */
+    public static function findHeader(array $headers, string $key): array
+    {
+        if (isset($headers[$key])) {
+            return $headers[$key];
+        }
+
+        $target = \strtolower($key);
+        foreach ($headers as $name => $values) {
+            if (\strtolower((string) $name) === $target) {
+                return $values;
+            }
+        }
+
+        return [];
     }
 }

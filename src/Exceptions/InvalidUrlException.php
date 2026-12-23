@@ -13,14 +13,15 @@ class InvalidUrlException extends RequestException
         return new static("Invalid url: $url");
     }
 
-    public function fromDomain(string $url): static
+    public static function fromDomain(string $url): static
     {
-        $domain = self::getDomain($url);
+        $domain = self::getDomain($url) ?? $url;
         return new static("Invalid domain: $domain");
     }
 
-    public static function getDomain(string $url): string
+    public static function getDomain(string $url): ?string
     {
-        return parse_url($url, PHP_URL_HOST);
+        $host = parse_url($url, PHP_URL_HOST);
+        return \is_string($host) ? $host : null;
     }
 }
